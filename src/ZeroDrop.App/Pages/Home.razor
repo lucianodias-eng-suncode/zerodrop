@@ -1,0 +1,200 @@
+@inject IJSRuntime JS
+
+<header>
+    <h1>ZeroDrop</h1>
+    <p>@T("tagline")</p>
+    <div class="row">
+        <label>@T("language")
+            <select id="language" value="@language" @onchange="SetLanguage">
+                <option value="en">English</option>
+                <option value="pt">Português (BR)</option>
+                <option value="fr">Français</option>
+            </select>
+        </label>
+        <label>@T("currency")
+            <select id="currency" value="@currency" @onchange="SetCurrency">
+                @foreach (var iso in Money.Currencies)
+                {
+                    <option value="@iso">@iso</option>
+                }
+            </select>
+        </label>
+    </div>
+</header>
+
+<main>
+    @if (!saved)
+    {
+        <p class="warn" role="alert">@T("storage")</p>
+    }
+    <section class="totals" aria-live="polite">
+        <div><span>@T("monthly")</span><strong id="monthly">@Money.Format(Rules.MonthlyCost(items), currency)</strong></div>
+        <div class="leak"><span>@T("leak")</span><strong id="leak">@Money.Format(Rules.YearlyLeak(items), currency)</strong></div>
+    </section>
+
+    <form @onsubmit="Add" @onsubmit:preventDefault>
+        <label>@T("name") <input id="name" maxlength="@Rules.MaxNameLength" autocomplete="off" @bind="name" /></label>
+        <label>@T("price") <input id="price" inputmode="decimal" maxlength="12" @bind="price" /></label>
+        <label>@T("previous") <input id="previous" inputmode="decimal" maxlength="12" @bind="previous" /></label>
+        <label>@T("cycle")
+            <select id="cycle" @bind="cycle">
+                <option value="@BillingCycle.Weekly">@T("weekly")</option>
+                <option value="@BillingCycle.Monthly">@T("monthlyCycle")</option>
+                <option value="@BillingCycle.Quarterly">@T("quarterly")</option>
+                <option value="@BillingCycle.Yearly">@T("yearly")</option>
+            </select>
+        </label>
+        <label>@T("date") <input id="date" type="date" min="2000-01-01" max="2100-12-31" @bind="date" /></label>
+        <label class="check"><input id="trial" type="checkbox" @bind="trial" /> @T("trial")</label>
+        <label class="check"><input id="inuse" type="checkbox" @bind="inUse" /> @T("inUse")</label>
+        <button id="add" type="submit">@T("add")</button>
+        @if (error is not null)
+        {
+            <p class="warn" role="alert">@T(error)</p>
+        }
+    </form>
+
+    @{ var alerts = Rules.Alerts(items, Today); }
+    @if (alerts.Count > 0)
+    {
+        <section>
+            <h2>@T("alerts")</h2>
+            <ul id="alerts">
+                @foreach (var alert in alerts)
+                {
+                    <li class="alert">
+                        <b>@alert.Item.Name</b> — @string.Format(T(alert.Kind.ToString()), alert.Days)
+                        @if (alert.YearlyImpact > 0)
+                        {
+                            <span> (@Money.Format(alert.YearlyImpact, currency) @T("perYear"))</span>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <section>
+        <h2>@T("list")</h2>
+        @if (items.Count == 0)
+        {
+            <p>@T("empty")</p>
+        }
+        <ul id="list">
+            @foreach (var item in items)
+            {
+                <li @key="item.Id">
+                    <span><b>@item.Name</b><br />@Money.Format(item.Price, currency) · @Rules.NextCharge(item, Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</span>
+                    <button class="remove" @onclick="() => Remove(item)" aria-label="@($"{T("remove")} {item.Name}")">@T("remove")</button>
+                </li>
+            }
+        </ul>
+        <div class="row">
+            <button id="csv" @onclick="ExportCsv">@T("exportCsv")</button>
+            <button id="backup" @onclick="ExportJson">@T("backup")</button>
+            <label class="file">@T("restore") <InputFile id="restore" accept=".json,application/json" OnChange="Restore" /></label>
+        </div>
+    </section>
+</main>
+
+<footer>
+    <p>@T("privacy")</p>
+    <p>SUN CODE .dev Solutions · <a href="mailto:contact@digitalprojects.dev">contact@digitalprojects.dev</a> · MIT</p>
+</footer>
+
+@code {
+    private const string Key = "zerodrop.items";
+    private List<Subscription> items = [];
+    private string language = "en";
+    private string currency = "USD";
+    private string name = "", price = "", previous = "";
+    private BillingCycle cycle = BillingCycle.Monthly;
+    private DateOnly date = DateOnly.FromDateTime(DateTime.Now);
+    private bool trial, inUse = true, saved = true;
+    private string? error;
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+
+    private string T(string key) => Text.Get(language, key);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var stored = await JS.InvokeAsync<string?>("zerodrop.load", "zerodrop.language");
+        language = Text.Detect(stored ?? await JS.InvokeAsync<string>("zerodrop.browserLanguage"));
+        var money = await JS.InvokeAsync<string?>("zerodrop.load", "zerodrop.currency");
+        currency = Money.Currencies.Contains(money) ? money! : language switch { "pt" => "BRL", "fr" => "EUR", _ => "USD" };
+        if (Exchange.TryFromJson(await JS.InvokeAsync<string?>("zerodrop.load", Key), out var found)) items = found;
+        await JS.InvokeVoidAsync("zerodrop.setLanguage", language);
+    }
+
+    private async Task SetLanguage(ChangeEventArgs e)
+    {
+        language = Text.Detect(e.Value?.ToString());
+        await JS.InvokeVoidAsync("zerodrop.setLanguage", language);
+        await JS.InvokeAsync<bool>("zerodrop.save", "zerodrop.language", language);
+    }
+
+    private async Task SetCurrency(ChangeEventArgs e)
+    {
+        var code = e.Value?.ToString();
+        if (!Money.Currencies.Contains(code)) return;
+        currency = code!;
+        await JS.InvokeAsync<bool>("zerodrop.save", "zerodrop.currency", currency);
+    }
+
+    private async Task Add()
+    {
+        decimal old = 0;
+        var oldGiven = !string.IsNullOrWhiteSpace(previous);
+        if (items.Count >= Rules.MaxItems || !Rules.TryName(name, out var cleanName) || !Rules.TryPrice(price, out var amount)
+            || (oldGiven && !Rules.TryPrice(previous, out old)) || date.Year is < 2000 or > 2100)
+        {
+            error = "invalid";
+            return;
+        }
+        error = null;
+        items.Add(new Subscription
+        {
+            Name = cleanName, Price = amount, PreviousPrice = oldGiven ? old : null,
+            Cycle = cycle, FirstCharge = date, Trial = trial, InUse = inUse,
+        });
+        name = price = previous = "";
+        trial = false;
+        inUse = true;
+        await Save();
+    }
+
+    private async Task Remove(Subscription item)
+    {
+        items.Remove(item);
+        await Save();
+    }
+
+    private async Task Save() => saved = await JS.InvokeAsync<bool>("zerodrop.save", Key, Exchange.ToJson(items));
+
+    private async Task ExportCsv() =>
+        await JS.InvokeVoidAsync("zerodrop.download", "zerodrop.csv", "text/csv", "\uFEFF" + Exchange.ToCsv(items, Today));
+
+    private async Task ExportJson() =>
+        await JS.InvokeVoidAsync("zerodrop.download", "zerodrop-backup.json", "application/json", Exchange.ToJson(items));
+
+    private async Task Restore(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(Exchange.MaxImportLength));
+            if (!Exchange.TryFromJson(await reader.ReadToEndAsync(), out var found))
+            {
+                error = "badFile";
+                return;
+            }
+            items = found;
+            error = null;
+            await Save();
+        }
+        catch (IOException)
+        {
+            error = "badFile";
+        }
+    }
+}
