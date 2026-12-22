@@ -1,4 +1,7 @@
-"""Real browser check of the published app: Android (Chromium) and iPhone (WebKit), portrait and landscape."""
+"""Real browser check of the published app: Android (Chromium) and iPhone (WebKit), portrait and landscape.
+
+Expects the site to be served on 127.0.0.1:8080.
+"""
 import subprocess
 import sys
 import time
