@@ -1,0 +1,10 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+node_modules/
+.env
+.wrangler/
+bin/
+obj/
+output/
