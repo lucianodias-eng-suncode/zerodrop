@@ -1,10 +1,12 @@
 # ZeroDrop
 
+**Documents, English · Português · Français:** [Project brief](zerodrop-dec-2026.pdf) · [User manual](docs/zerodrop-manual-dec-2026.pdf) · [Quick guide](docs/zerodrop-quick-guide-dec-2026.pdf)
+
 **Find the money leaking through your subscriptions. An offline Blazor WebAssembly PWA in C#.**
 
 [![CI](https://github.com/lucianodias-eng-suncode/zerodrop/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lucianodias-eng-suncode/zerodrop/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> **MVP kit:** [download the zip](https://github.com/lucianodias-eng-suncode/zerodrop/releases/latest/download/zerodrop.zip) · **[User guide](docs/USER-GUIDE.md)** · [Repository brief (PDF)](zerodrop-dec-2026.pdf)
+> **MVP kit:** [download the zip](https://github.com/lucianodias-eng-suncode/zerodrop/releases/latest/download/zerodrop.zip) · **[User guide](docs/USER-GUIDE.md)**
 
 ## Overview
 
